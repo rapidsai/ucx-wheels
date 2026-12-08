@@ -26,7 +26,9 @@ They follow the structure of the RAPIDS repositories:
   and the SHA of the branch tip, like the RAPIDS nightly pipeline does, and on demand
   (`workflow_dispatch`, optionally for a given date).
 - `.github/workflows/pr.yaml` runs the same jobs (`ucxx-*`) on pull requests that change
-  `ucxx/`, `pr.yaml` or the `ucxx_*.yaml` workflows, in its own run. Keep them in sync
+  `ucxx/`, `pr.yaml` or the `ucxx_*.yaml` workflows, in its own run: the UCXX jobs use
+  nothing else of this repository, e.g., they take `libucx` from PyPI, not from the
+  wheels built here. Keep them in sync
   with `ucxx_build.yaml` and `ucxx_test.yaml`. The jobs call the RAPIDS shared workflows
   directly, so that GitHub shows each of them, e.g., `ucxx-wheel-tests-distributed-ucxx`,
   as a group of its matrix jobs.
@@ -68,17 +70,26 @@ The RAPIDS shared workflows run the scripts in `ci/` from the root of this repos
 
 `VERSION`, `RAPIDS_VERSION` and `RAPIDS_BRANCH` in this directory are the ones of the
 UCXX tree in openucx/ucx, `bindings/ucxx`, that the CI targets (today: UCXX 0.53, RAPIDS
-26.12). Every job checks that the cloned UCXX tree and release branch are at that
-version, and fails otherwise, naming both versions. When the UCXX tree moves to a new
-version:
+26.12, `release/26.12`): the UCXX workflows use the RAPIDS shared workflows and CI
+images of that RAPIDS version, not those of `main`. Every job checks that the cloned
+UCXX tree and release branch are at that version, and fails otherwise, naming both
+versions. When the UCXX tree moves to a new version:
 
-1. Run `ci/release/update-version.sh` with the new UCXX version, following the RAPIDS
-   conventions: `--run-context=release` while that RAPIDS version is in or past its
-   release (as 26.12 is today), `--run-context=main` while it's in development on
-   `main`. It updates the three files above, and the `rapidsai/shared-workflows`
-   references of `ucxx_build.yaml`, `ucxx_test.yaml` and the `ucxx-*` jobs of `pr.yaml`.
-   `distributed-ucxx` then comes from the matching release branch of rapidsai/ucxx,
-   which has to exist.
+1. Run `ci/release/update-version.sh` from the root of the repository, with the new
+   UCXX version (the one of `bindings/ucxx/VERSION` in openucx/ucx), and the run context
+   matching `bindings/ucxx/RAPIDS_BRANCH` there:
+
+   ```bash
+   # Its RAPIDS version has a release branch (RAPIDS_BRANCH is release/<version>):
+   ./ci/release/update-version.sh --run-context=release 0.54.00
+   # Its RAPIDS version is in development on main (RAPIDS_BRANCH is main):
+   ./ci/release/update-version.sh --run-context=main 0.54.00
+   ```
+
+   It updates the three files above, and the `rapidsai/shared-workflows` references of
+   `ucxx_build.yaml`, `ucxx_test.yaml` and the `ucxx-*` jobs of `pr.yaml`, to that
+   branch. The other jobs of this repository stay on `main`. `distributed-ucxx` then
+   comes from the matching release branch of rapidsai/ucxx, which has to exist.
 2. Compare `conda/recipes/distributed-ucxx` with the `distributed-ucxx` output of
    `conda/recipes/ucxx` of the new release branch.
 

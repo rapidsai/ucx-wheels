@@ -57,14 +57,17 @@ jobs:
             exit 1
           fi
           SHA=$(gh api -q '.commit.sha' "repos/${REPO}/branches/${BRANCH}")
-          export BRANCH DATE SHA
-          PAYLOAD=$(jq -nc '{"branch": env.BRANCH, "date": env.DATE, "sha": env.SHA, "build_type": "nightly"}')
+          PAYLOAD=$(jq -nc \
+            --arg branch "${BRANCH}" \
+            --arg date "${DATE}" \
+            --arg sha "${SHA}" \
+            '{"branch": $branch, "date": $date, "sha": $sha, "build_type": "nightly"}')
           echo "payload=${PAYLOAD}" >> "${GITHUB_OUTPUT}"
           {
             echo "## UCXX nightly run"
             echo ""
             echo "\`\`\`json"
-            jq -n 'env.PAYLOAD|fromjson'
+            jq . <<< "${PAYLOAD}"
             echo "\`\`\`"
           } >> "${GITHUB_STEP_SUMMARY}"
   ucxx-build:

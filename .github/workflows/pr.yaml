@@ -63,14 +63,24 @@ jobs:
       pull-requests: read
     uses: rapidsai/shared-workflows/.github/workflows/changed-files.yaml@main
     with:
+      # The UCXX jobs don't use anything else of this repository (e.g., they
+      # take libucx from PyPI, not from build_and_test.yaml), so other changes,
+      # like UCX version updates, can't affect them. Add the libucx files here
+      # once the UCXX jobs test against the libucx wheels built here.
       files_yaml: |
         ucxx:
           - 'ucxx/**'
           - '.github/workflows/pr.yaml'
           - '.github/workflows/ucxx_*.yaml'
-  # UCXX builds and tests, only when the UCXX CI changes. The same jobs as
-  # ucxx_build.yaml and ucxx_test.yaml: keep them in sync. See ucxx/README.md.
-  # All jobs use the sources of one date, fixed when the run starts.
+  # UCXX builds and tests, only when the UCXX CI changes: the same jobs as
+  # ucxx_build.yaml and ucxx_test.yaml, keep them in sync. See ucxx/README.md.
+  #
+  # The jobs clone openucx/ucx and rapidsai/ucxx, which move independently of
+  # this repository and of each other. To build and test the same commits of
+  # them, all jobs check out the last commits before 00:00 UTC of the date
+  # fixed here. The date is the only value of the run that the RAPIDS shared
+  # workflows pass on to the scripts (as RAPIDS_NIGHTLY_DATE); their 'sha'
+  # input is the commit of this repository.
   ucxx-sources-date:
     needs: [changed-files]
     if: fromJSON(needs.changed-files.outputs.changed_file_groups).ucxx
