@@ -13,8 +13,18 @@ jobs:
       - build_and_test
       - checks
       - changed-files
-      - ucxx-build
-      - ucxx-test
+      - ucxx-sources-date
+      - ucxx-build-details
+      - ucxx-conda-cpp-build
+      - ucxx-conda-python-build
+      - ucxx-wheel-build-libucxx
+      - ucxx-wheel-build-ucxx
+      - ucxx-wheel-build-distributed-ucxx
+      - ucxx-conda-cpp-tests
+      - ucxx-conda-python-tests
+      - ucxx-conda-python-distributed-tests
+      - ucxx-wheel-tests-ucxx
+      - ucxx-wheel-tests-distributed-ucxx
     uses: rapidsai/shared-workflows/.github/workflows/pr-builder.yaml@main
     permissions:
       contents: read
@@ -58,10 +68,29 @@ jobs:
           - 'ucxx/**'
           - '.github/workflows/pr.yaml'
           - '.github/workflows/ucxx_*.yaml'
-  # UCXX builds and tests, only when the UCXX CI changes, see ucxx/README.md.
-  ucxx-build:
+  # UCXX builds and tests, only when the UCXX CI changes. The same jobs as
+  # ucxx_build.yaml and ucxx_test.yaml: keep them in sync. See ucxx/README.md.
+  # All jobs use the sources of one date, fixed when the run starts.
+  ucxx-sources-date:
     needs: [changed-files]
     if: fromJSON(needs.changed-files.outputs.changed_file_groups).ucxx
+    runs-on: ubuntu-slim
+    permissions: {}
+    outputs:
+      date: ${{ steps.date.outputs.date }}
+    steps:
+      - name: Fix the date of the sources for all jobs of the run
+        id: date
+        run: |
+          set -euo pipefail
+          DATE="$(date -u +%F)"
+          echo "date=${DATE}" | tee -a "${GITHUB_OUTPUT}"
+  ucxx-build-details:
+    needs: [ucxx-sources-date]
+    permissions: {}
+    uses: rapidsai/shared-workflows/.github/workflows/compute-build-details.yaml@release/26.12
+  ucxx-conda-cpp-build:
+    needs: [ucxx-sources-date, ucxx-build-details]
     permissions:
       actions: read
       contents: read
@@ -69,11 +98,16 @@ jobs:
       packages: read
       pull-requests: read
     secrets: inherit # zizmor: ignore[secrets-inherit]
-    uses: $/.github/workflows/ucxx_build.yaml
+    uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-build.yaml@release/26.12
     with:
       build_type: pull-request
-  ucxx-test:
-    needs: [ucxx-build]
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      build-datetime: ${{ needs.ucxx-build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_cpp.sh
+      matrix_type: pull-request
+  ucxx-conda-python-build:
+    needs: [ucxx-sources-date, ucxx-build-details, ucxx-conda-cpp-build]
     permissions:
       actions: read
       contents: read
@@ -81,7 +115,154 @@ jobs:
       packages: read
       pull-requests: read
     secrets: inherit # zizmor: ignore[secrets-inherit]
-    uses: $/.github/workflows/ucxx_test.yaml
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@release/26.12
     with:
       build_type: pull-request
-      date: ${{ needs.ucxx-build.outputs.date }}
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      build-datetime: ${{ needs.ucxx-build-details.outputs.build-datetime }}
+      script: ucxx/ci/build_python.sh
+      # Build a conda package for each CUDA x ARCH x minimum supported Python version
+      matrix_filter: group_by({CUDA_VER, ARCH}) | map(min_by(.PY_VER | split(".") | map(tonumber)))
+      matrix_type: pull-request
+  ucxx-wheel-build-libucxx:
+    needs: [ucxx-sources-date, ucxx-build-details]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      build-datetime: ${{ needs.ucxx-build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_libucxx.sh
+      # build for every combination of arch and CUDA version, but only for the latest Python
+      matrix_filter: group_by([.ARCH, (.CUDA_VER|split(".")|map(tonumber)|.[0])]) | map(max_by(.PY_VER|split(".")|map(tonumber)))
+      package-name: libucxx
+      package-type: cpp
+      matrix_type: pull-request
+  ucxx-wheel-build-ucxx:
+    needs: [ucxx-sources-date, ucxx-build-details, ucxx-wheel-build-libucxx]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      build-datetime: ${{ needs.ucxx-build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_ucxx.sh
+      package-name: ucxx
+      package-type: python
+      # Build a wheel for each CUDA x ARCH x minimum supported Python version
+      matrix_filter: group_by({CUDA_VER, ARCH}) | map(min_by(.PY_VER | split(".") | map(tonumber)))
+      matrix_type: pull-request
+  ucxx-wheel-build-distributed-ucxx:
+    needs: [ucxx-sources-date, ucxx-build-details]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      build-datetime: ${{ needs.ucxx-build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_distributed_ucxx.sh
+      package-name: distributed_ucxx
+      package-type: python
+      pure-wheel: true
+      matrix_type: pull-request
+  ucxx-conda-cpp-tests:
+    needs: [ucxx-sources-date, ucxx-conda-cpp-build]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-tests.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_cpp.sh
+      matrix_type: pull-request
+  ucxx-conda-python-tests:
+    needs: [ucxx-sources-date, ucxx-conda-cpp-build, ucxx-conda-python-build]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_python.sh
+      matrix_type: pull-request
+  ucxx-conda-python-distributed-tests:
+    needs: [ucxx-sources-date, ucxx-conda-cpp-build, ucxx-conda-python-build]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_python_distributed.sh
+      matrix_type: pull-request
+  ucxx-wheel-tests-ucxx:
+    needs: [ucxx-sources-date, ucxx-wheel-build-ucxx]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_wheel_ucxx.sh
+      matrix_type: pull-request
+  ucxx-wheel-tests-distributed-ucxx:
+    needs: [ucxx-sources-date, ucxx-wheel-build-ucxx, ucxx-wheel-build-distributed-ucxx]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@release/26.12
+    with:
+      build_type: pull-request
+      date: ${{ needs.ucxx-sources-date.outputs.date }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_wheel_distributed_ucxx.sh
+      matrix_type: pull-request

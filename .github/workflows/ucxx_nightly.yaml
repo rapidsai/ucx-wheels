@@ -1,7 +1,10 @@
 name: ucxx_nightly
+run-name: "Nightly UCXX builds and tests (${{ inputs.date || 'today' }})"
 
-# Nightly UCXX builds and tests: ucxx_build.yaml, then ucxx_test.yaml on its
-# packages, in one workflow run. Nothing is published. See ucxx/README.md.
+# Nightly UCXX builds and tests: dispatches ucxx_build.yaml, then ucxx_test.yaml,
+# with the same branch, date and SHA, like the RAPIDS nightly pipeline does with
+# the build.yaml and test.yaml of RAPIDS repositories. Nothing is published. See
+# ucxx/README.md.
 
 on:
   schedule:
@@ -15,6 +18,11 @@ on:
         required: false
         type: string
         default: ""
+      run_tests:
+        description: "Whether to run tests"
+        required: false
+        default: true
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,32 +31,81 @@ concurrency:
 permissions: {}
 
 jobs:
+  get-run-info:
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    outputs:
+      payload: ${{ steps.get-payload.outputs.payload }}
+    steps:
+      - name: Get Run Info
+        id: get-payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          INPUT_DATE: ${{ inputs.date }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Both runs get the same date and SHA: ucxx_test.yaml finds the packages
+          # of the ucxx_build.yaml run by the SHA, and both select the sources by
+          # the date. The SHA is the one of the branch tip, which the dispatched
+          # runs are recorded at.
+          DATE="${INPUT_DATE:-$(date -u +%F)}"
+          if [[ ! "${DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "ERROR: date must be YYYY-MM-DD, got '${DATE}'"
+            exit 1
+          fi
+          SHA=$(gh api -q '.commit.sha' "repos/${REPO}/branches/${BRANCH}")
+          export BRANCH DATE SHA
+          PAYLOAD=$(jq -nc '{"branch": env.BRANCH, "date": env.DATE, "sha": env.SHA, "build_type": "nightly"}')
+          echo "payload=${PAYLOAD}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "## UCXX nightly run"
+            echo ""
+            echo "\`\`\`json"
+            jq -n 'env.PAYLOAD|fromjson'
+            echo "\`\`\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
   ucxx-build:
+    needs: [get-run-info]
+    runs-on: ubuntu-latest
     permissions:
-      actions: read
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: read
-    secrets: inherit # zizmor: ignore[secrets-inherit]
-    uses: $/.github/workflows/ucxx_build.yaml
-    with:
-      build_type: nightly
-      branch: ${{ github.ref_name }}
-      sha: ${{ github.sha }}
-      date: ${{ inputs.date }}
+      actions: write
+    steps:
+      # No 'github_user': the action finds the run it dispatched among the new
+      # workflow_dispatch runs of the branch, and a filter on the account of the
+      # GITHUB_TOKEN would only add a way to miss it.
+      - uses: rapidsai/shared-actions/trigger-workflow-and-wait@main
+        with:
+          owner: ${{ github.repository_owner }}
+          repo: ${{ github.event.repository.name }}
+          github_token: ${{ github.token }}
+          workflow_file_name: ucxx_build.yaml
+          ref: ${{ fromJSON(needs.get-run-info.outputs.payload).branch }}
+          wait_interval: 120
+          client_payload: ${{ needs.get-run-info.outputs.payload }}
+          propagate_failure: true
+          trigger_workflow: true
+          wait_workflow: true
+          summarize: true
   ucxx-test:
-    needs: [ucxx-build]
+    needs: [get-run-info, ucxx-build]
+    if: ${{ needs.ucxx-build.result == 'success' && !cancelled() && (github.event_name == 'schedule' || inputs.run_tests) }}
+    runs-on: ubuntu-latest
     permissions:
-      actions: read
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: read
-    secrets: inherit # zizmor: ignore[secrets-inherit]
-    uses: $/.github/workflows/ucxx_test.yaml
-    with:
-      build_type: nightly
-      branch: ${{ github.ref_name }}
-      sha: ${{ github.sha }}
-      date: ${{ needs.ucxx-build.outputs.date }}
+      actions: write
+    steps:
+      - uses: rapidsai/shared-actions/trigger-workflow-and-wait@main
+        with:
+          owner: ${{ github.repository_owner }}
+          repo: ${{ github.event.repository.name }}
+          github_token: ${{ github.token }}
+          workflow_file_name: ucxx_test.yaml
+          ref: ${{ fromJSON(needs.get-run-info.outputs.payload).branch }}
+          wait_interval: 120
+          client_payload: ${{ needs.get-run-info.outputs.payload }}
+          propagate_failure: true
+          trigger_workflow: true
+          wait_workflow: true
+          summarize: true

@@ -182,11 +182,9 @@ EOF
 }
 
 # Unless the workflow names the one that built the packages (ucxx_test.yaml
-# dispatched on its own), the artifacts of earlier jobs are in this same
-# workflow run: the one of the top-level workflow (ucxx_nightly.yaml, pr.yaml
-# or a dispatched ucxx_build.yaml; reusable workflows report their caller).
-# The RAPIDS artifact helpers would otherwise look for a separate build.yaml
-# run for anything but pull requests.
+# names ucxx_build.yaml), the artifacts of earlier jobs are in this same
+# workflow run (ucxx_build.yaml, pr.yaml). The RAPIDS artifact helpers would
+# otherwise look for a build.yaml run for anything but pull requests.
 if [[ -z "${RAPIDS_BUILD_WORKFLOW_NAME:-}" && "${GITHUB_WORKFLOW_REF:-}" =~ \.github/workflows/([^@/]+)@ ]]; then
   export RAPIDS_BUILD_WORKFLOW_NAME="${BASH_REMATCH[1]}"
 fi
