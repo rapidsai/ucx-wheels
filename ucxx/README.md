@@ -68,16 +68,18 @@ The RAPIDS shared workflows run the scripts in `ci/` from the root of this repos
 
 `VERSION`, `RAPIDS_VERSION` and `RAPIDS_BRANCH` in this directory are the ones of the
 UCXX tree in openucx/ucx, `bindings/ucxx`, that the CI targets (today: UCXX 0.53, RAPIDS
-26.12). Every job checks that the fetched UCXX tree and release branch are at that
+26.12). Every job checks that the cloned UCXX tree and release branch are at that
 version, and fails otherwise, naming both versions. When the UCXX tree moves to a new
 version:
 
-1. Set `VERSION`, `RAPIDS_VERSION` and `RAPIDS_BRANCH` to the ones of `bindings/ucxx`.
+1. Run `ci/release/update-version.sh` with the new UCXX version, following the RAPIDS
+   conventions: `--run-context=release` while that RAPIDS version is in or past its
+   release (as 26.12 is today), `--run-context=main` while it's in development on
+   `main`. It updates the three files above, and the `rapidsai/shared-workflows`
+   references of `ucxx_build.yaml`, `ucxx_test.yaml` and the `ucxx-*` jobs of `pr.yaml`.
    `distributed-ucxx` then comes from the matching release branch of rapidsai/ucxx,
    which has to exist.
-2. Point the `rapidsai/shared-workflows` references in `.github/workflows/ucxx_build.yaml`,
-   `ucxx_test.yaml` and the `ucxx-*` jobs of `pr.yaml` at the new `RAPIDS_BRANCH`.
-3. Compare `conda/recipes/distributed-ucxx` with the `distributed-ucxx` output of
+2. Compare `conda/recipes/distributed-ucxx` with the `distributed-ucxx` output of
    `conda/recipes/ucxx` of the new release branch.
 
 ## Sources
@@ -94,13 +96,13 @@ version:
 | `UCXX_DISTRIBUTED_SRC_DIR` | `${TMPDIR:-/tmp}/ucxx-distributed-src` | its checkout |
 | `UCXX_SOURCES_DATE` | `RAPIDS_NIGHTLY_DATE` | `YYYY-MM-DD`: use the last commit of each ref before 00:00 UTC of that day, instead of its tip |
 
-A checkout directory that already holds a git checkout is used as is.
+The repositories are cloned in full, and a checkout directory that already holds a git
+checkout is used as is.
 
 - **Same commits for builds and tests**: the jobs start hours apart. They all select the
   commits from one date (see [Workflows](#workflows)), so the tests run against what was
-  built. Every job logs the commits it uses. A ref with no commit in the
-  30 days before the date (e.g., a release branch that no longer changes) is fetched
-  with its whole history.
-- **Versions** come from the `VERSION` files of the fetched trees, which keeps them in
-  line with their dependency pins. They don't identify a build: another reason nothing
-  built here may be published as is.
+  built. Every job logs the commits it uses.
+- **Versions**: `libucxx` and `ucxx` take theirs from `VERSION` of the UCXX tree, like
+  in the UCX pipeline, as the UCX repository has UCX tags, not UCXX ones.
+  `distributed-ucxx` takes its version from the tags of rapidsai/ucxx, as in rapidsai/ucxx.
+  They don't identify a build: another reason nothing built here may be published as is.
