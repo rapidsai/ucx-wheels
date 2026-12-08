@@ -1,0 +1,54 @@
+name: ucxx_nightly
+
+# Nightly UCXX builds and tests: ucxx_build.yaml, then ucxx_test.yaml on its
+# packages, in one workflow run. Nothing is published. See ucxx/README.md.
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # 5am UTC / 1am EST, with the RAPIDS nightly pipeline
+  workflow_dispatch:
+    inputs:
+      date:
+        description: |
+          YYYY-MM-DD: use the last commits of openucx/ucx and rapidsai/ucxx before
+          00:00 UTC of that day. Default: today (UTC).
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  ucxx-build:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: $/.github/workflows/ucxx_build.yaml
+    with:
+      build_type: nightly
+      branch: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+      date: ${{ inputs.date }}
+  ucxx-test:
+    needs: [ucxx-build]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: $/.github/workflows/ucxx_test.yaml
+    with:
+      build_type: nightly
+      branch: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+      date: ${{ needs.ucxx-build.outputs.date }}

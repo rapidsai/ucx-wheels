@@ -1,0 +1,159 @@
+name: ucxx_test
+
+# Tests the UCXX packages built by ucxx_build.yaml. Dispatched like the test.yaml of
+# RAPIDS repositories (with the branch, date and SHA of the ucxx_build.yaml run), or
+# called by ucxx_nightly.yaml and pr.yaml after ucxx_build.yaml. See ucxx/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "branch: git branch the workflow run targets."
+        required: true
+        type: string
+      sha:
+        description: "sha: full git commit SHA to check out"
+        required: true
+        type: string
+      build_type:
+        description: "build_type: one of [nightly, pull-request]"
+        required: false
+        type: string
+        default: nightly
+      date:
+        description: |
+          date: YYYY-MM-DD, the date of the ucxx_build.yaml run whose packages to test
+          ('date' output of ucxx_build.yaml), which selects the same sources.
+        required: true
+        type: string
+      build_workflow_name:
+        description: |
+          Workflow file of the run with the packages to test. Empty: this same workflow run
+          (ucxx_build.yaml called from the same caller workflow).
+        required: false
+        type: string
+        default: "ucxx_build.yaml"
+  workflow_call:
+    inputs:
+      branch:
+        description: "branch: git branch the workflow run targets."
+        required: false
+        type: string
+        default: ""
+      sha:
+        description: "sha: full git commit SHA to check out"
+        required: false
+        type: string
+        default: ""
+      build_type:
+        description: "build_type: one of [nightly, pull-request]"
+        required: false
+        type: string
+        default: nightly
+      date:
+        description: |
+          date: YYYY-MM-DD, the date of the ucxx_build.yaml run whose packages to test
+          ('date' output of ucxx_build.yaml), which selects the same sources.
+        required: true
+        type: string
+      build_workflow_name:
+        description: |
+          Workflow file of the run with the packages to test. Empty: this same workflow run
+          (ucxx_build.yaml called from the same caller workflow).
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  conda-cpp-tests:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-tests.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_cpp.sh
+      build_workflow_name: ${{ inputs.build_workflow_name }}
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  conda-python-tests:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_python.sh
+      build_workflow_name: ${{ inputs.build_workflow_name }}
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  conda-python-distributed-tests:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_python_distributed.sh
+      build_workflow_name: ${{ inputs.build_workflow_name }}
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  wheel-tests-ucxx:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_wheel_ucxx.sh
+      build_workflow_name: ${{ inputs.build_workflow_name }}
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  wheel-tests-distributed-ucxx:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-test.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      container-options: "--cap-add CAP_SYS_PTRACE --shm-size=8g --ulimit=nofile=1000000:1000000"
+      script: ucxx/ci/test_wheel_distributed_ucxx.sh
+      build_workflow_name: ${{ inputs.build_workflow_name }}
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}

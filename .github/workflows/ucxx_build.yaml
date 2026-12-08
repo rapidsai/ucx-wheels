@@ -1,0 +1,191 @@
+name: ucxx_build
+
+# Builds UCXX: libucxx and ucxx from the UCXX tree in openucx/ucx (bindings/ucxx),
+# and distributed-ucxx from the matching rapidsai/ucxx release branch. Nothing is
+# published: the packages are kept as artifacts of the run, for ucxx_test.yaml.
+# Dispatched like the build.yaml of RAPIDS repositories, or called by
+# ucxx_nightly.yaml and pr.yaml. See ucxx/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "branch: git branch the workflow run targets."
+        required: true
+        type: string
+      sha:
+        description: "sha: full git commit SHA to check out"
+        required: true
+        type: string
+      build_type:
+        description: "build_type: one of [nightly, pull-request]"
+        required: false
+        type: string
+        default: nightly
+      date:
+        description: |
+          date: YYYY-MM-DD. All jobs use the last commits of openucx/ucx and rapidsai/ucxx
+          before 00:00 UTC of that day; also organizes the artifacts of nightly builds.
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      branch:
+        description: "branch: git branch the workflow run targets."
+        required: false
+        type: string
+        default: ""
+      sha:
+        description: "sha: full git commit SHA to check out"
+        required: false
+        type: string
+        default: ""
+      build_type:
+        description: "build_type: one of [nightly, pull-request]"
+        required: false
+        type: string
+        default: nightly
+      date:
+        description: |
+          YYYY-MM-DD: all jobs use the last commits of openucx/ucx and rapidsai/ucxx
+          before 00:00 UTC of that day. Default: the day the run starts (UTC). Exposed as
+          the 'date' output, to be passed on to ucxx_test.yaml.
+        required: false
+        type: string
+        default: ""
+    outputs:
+      date:
+        description: "The date selecting the sources of the run, for ucxx_test.yaml"
+        value: ${{ jobs.sources-date.outputs.date }}
+
+permissions: {}
+
+jobs:
+  sources-date:
+    runs-on: ubuntu-slim
+    permissions: {}
+    outputs:
+      date: ${{ steps.date.outputs.date }}
+    steps:
+      - name: Fix the date of the sources for all jobs of the run
+        id: date
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          DATE="${INPUT_DATE:-$(date -u +%F)}"
+          if [[ ! "${DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "ERROR: date must be YYYY-MM-DD, got '${DATE}'"
+            exit 1
+          fi
+          echo "date=${DATE}" | tee -a "${GITHUB_OUTPUT}"
+  build-details:
+    permissions: {}
+    uses: rapidsai/shared-workflows/.github/workflows/compute-build-details.yaml@release/26.12
+  conda-cpp-build:
+    needs: [sources-date, build-details]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-cpp-build.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ needs.sources-date.outputs.date }}
+      sha: ${{ inputs.sha }}
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_cpp.sh
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  conda-python-build:
+    needs: [sources-date, build-details, conda-cpp-build]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ needs.sources-date.outputs.date }}
+      sha: ${{ inputs.sha }}
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
+      script: ucxx/ci/build_python.sh
+      # Build a conda package for each CUDA x ARCH x minimum supported Python version
+      matrix_filter: group_by({CUDA_VER, ARCH}) | map(min_by(.PY_VER | split(".") | map(tonumber)))
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  wheel-build-libucxx:
+    needs: [sources-date, build-details]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ needs.sources-date.outputs.date }}
+      sha: ${{ inputs.sha }}
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_libucxx.sh
+      # build for every combination of arch and CUDA version, but only for the latest Python
+      matrix_filter: group_by([.ARCH, (.CUDA_VER|split(".")|map(tonumber)|.[0])]) | map(max_by(.PY_VER|split(".")|map(tonumber)))
+      package-name: libucxx
+      package-type: cpp
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  wheel-build-ucxx:
+    needs: [sources-date, build-details, wheel-build-libucxx]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ needs.sources-date.outputs.date }}
+      sha: ${{ inputs.sha }}
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_ucxx.sh
+      package-name: ucxx
+      package-type: python
+      # Build a wheel for each CUDA x ARCH x minimum supported Python version
+      matrix_filter: group_by({CUDA_VER, ARCH}) | map(min_by(.PY_VER | split(".") | map(tonumber)))
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}
+  wheel-build-distributed-ucxx:
+    needs: [sources-date, build-details]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    uses: rapidsai/shared-workflows/.github/workflows/wheels-build.yaml@release/26.12
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ needs.sources-date.outputs.date }}
+      sha: ${{ inputs.sha }}
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
+      node_type: cpu8
+      script: ucxx/ci/build_wheel_distributed_ucxx.sh
+      package-name: distributed_ucxx
+      package-type: python
+      pure-wheel: true
+      matrix_type: ${{ inputs.build_type == 'pull-request' && 'pull-request' || 'nightly' }}

@@ -1,0 +1,103 @@
+# UCXX CI
+
+UCXX is maintained in the UCX repository, under `bindings/ucxx`
+([openucx/ucx#12364](https://github.com/openucx/ucx/pull/12364)), except for
+`distributed-ucxx`, which stays in [rapidsai/ucxx](https://github.com/rapidsai/ucxx).
+This directory holds no UCXX code: it runs the RAPIDS CI of
+
+- `libucxx` and `ucxx` from the UCXX tree in openucx/ucx `master`, and
+- `distributed-ucxx` from the rapidsai/ucxx release branch of the same UCXX version
+  (`release/<major.minor>` of `VERSION`), against those `libucxx`/`ucxx` packages.
+
+Nothing is published yet: the packages are only kept as artifacts of the run.
+
+## Workflows
+
+They follow the structure of the RAPIDS repositories: builds and tests are separate
+workflows that can be dispatched with the inputs of the RAPIDS nightly pipeline
+(`branch`, `date`, `sha`, `build_type`), or called by other workflows.
+
+- `.github/workflows/ucxx_build.yaml` builds the conda packages and wheels with the
+  RAPIDS shared workflows, and `.github/workflows/ucxx_test.yaml` tests them. Docs and
+  devcontainers are not built (the UCX pipeline builds the docs and runs the UCXX style
+  checks).
+- `.github/workflows/ucxx_nightly.yaml` runs both every night, in one workflow run, and
+  on demand (`workflow_dispatch`, optionally for a given date).
+- `.github/workflows/pr.yaml` runs both on pull requests that change `ucxx/`, `pr.yaml`
+  or the `ucxx_*.yaml` workflows.
+
+`ucxx_build.yaml` fixes the date that selects the sources when its run starts (the day,
+in UTC, unless given), and exposes it as its `date` output: the callers pass it on to
+`ucxx_test.yaml`, so the tests run against the sources of the packages they test.
+
+Called from one workflow, the tests find the packages in the same workflow run:
+`ci/fetch_sources.sh` points the RAPIDS artifact helpers at the workflow of the run
+(`RAPIDS_BUILD_WORKFLOW_NAME`), as they'd otherwise look for a separate `build.yaml`
+run. Dispatched on its own, `ucxx_test.yaml` looks for the `ucxx_build.yaml` run of the
+same branch and commit (its `build_workflow_name` input), like the RAPIDS nightly
+pipeline expects. Dispatch both on the branch tip, with its SHA and the same date:
+
+```bash
+SHA=$(gh api repos/rapidsai/ucx-wheels/branches/main -q .commit.sha); DATE=$(date -u +%F)
+gh workflow run ucxx_build.yaml -R rapidsai/ucx-wheels --ref main -f branch=main -f date="$DATE" -f sha="$SHA"
+# once that run succeeded:
+gh workflow run ucxx_test.yaml -R rapidsai/ucx-wheels --ref main -f branch=main -f date="$DATE" -f sha="$SHA"
+```
+
+## Scripts
+
+The RAPIDS shared workflows run the scripts in `ci/` from the root of this repository:
+
+- **`libucxx`/`ucxx`**: `build_cpp.sh`, `build_python.sh`, `build_wheel_libucxx.sh`,
+  `build_wheel_ucxx.sh`, `test_cpp.sh`, `test_python.sh` and `test_wheel_ucxx.sh` fetch
+  the UCX tree and run the script of the same name from its `bindings/ucxx/ci`, through
+  `ucx_bindings.sh`.
+- **`distributed-ucxx`**: `build_wheel_distributed_ucxx.sh`, `test_python_distributed.sh`
+  and `test_wheel_distributed_ucxx.sh` fetch the rapidsai/ucxx release branch and run
+  the script of the same name from its `ci`, through `ucxx_distributed.sh`. The conda
+  package is built by `build_python.sh`, after the UCXX tree ones and into the same
+  output directory, from `conda/recipes/distributed-ucxx`
+  (`build_python_distributed.sh`). That recipe mirrors the `distributed-ucxx` output of
+  `conda/recipes/ucxx` of the release branch, which can't be used: it is part of the
+  recipe of `ucxx`, and pins `ucxx` to its own build. Keep the two in sync.
+
+## Following the UCXX tree in openucx/ucx
+
+`VERSION`, `RAPIDS_VERSION` and `RAPIDS_BRANCH` in this directory are the ones of the
+UCXX tree in openucx/ucx, `bindings/ucxx`, that the CI targets (today: UCXX 0.53, RAPIDS
+26.12). Every job checks that the fetched UCXX tree and release branch are at that
+version, and fails otherwise, naming both versions. When the UCXX tree moves to a new
+version:
+
+1. Set `VERSION`, `RAPIDS_VERSION` and `RAPIDS_BRANCH` to the ones of `bindings/ucxx`.
+   `distributed-ucxx` then comes from the matching release branch of rapidsai/ucxx,
+   which has to exist.
+2. Point the `rapidsai/shared-workflows` references in
+   `.github/workflows/ucxx_build.yaml` and `ucxx_test.yaml` at the new `RAPIDS_BRANCH`.
+3. Compare `conda/recipes/distributed-ucxx` with the `distributed-ucxx` output of
+   `conda/recipes/ucxx` of the new release branch.
+
+## Sources
+
+`ci/fetch_sources.sh` takes:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `UCXX_UCX_REPOSITORY` | `https://github.com/openucx/ucx` | UCX repository |
+| `UCXX_UCX_REF` | `master` | ref of it |
+| `UCXX_UCX_SRC_DIR` | `${TMPDIR:-/tmp}/ucx-src` | its checkout |
+| `UCXX_DISTRIBUTED_REPOSITORY` | `https://github.com/rapidsai/ucxx` | repository for `distributed-ucxx` |
+| `UCXX_DISTRIBUTED_REF` | `release/<major.minor of VERSION>` | ref of it |
+| `UCXX_DISTRIBUTED_SRC_DIR` | `${TMPDIR:-/tmp}/ucxx-distributed-src` | its checkout |
+| `UCXX_SOURCES_DATE` | `RAPIDS_NIGHTLY_DATE` | `YYYY-MM-DD`: use the last commit of each ref before 00:00 UTC of that day, instead of its tip |
+
+A checkout directory that already holds a git checkout is used as is.
+
+- **Same commits for builds and tests**: the jobs start hours apart. They all select the
+  commits from the date fixed by `ucxx_build.yaml` (see [Workflows](#workflows)), so the
+  tests run against what was built. Every job logs the commits it uses. A ref with no commit in the
+  30 days before the date (e.g., a release branch that no longer changes) is fetched
+  with its whole history.
+- **Versions** come from the `VERSION` files of the fetched trees, which keeps them in
+  line with their dependency pins. They don't identify a build: another reason nothing
+  built here may be published as is.
