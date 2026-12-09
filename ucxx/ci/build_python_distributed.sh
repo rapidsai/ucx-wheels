@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/ucxx_distributed.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/fetch_ucxx_distributed.sh"
 source rapids-datetime-string
 
 rapids-logger "Begin distributed-ucxx build"

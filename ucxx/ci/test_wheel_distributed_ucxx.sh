@@ -8,5 +8,5 @@
 
 set -euo pipefail
 
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/ucxx_distributed.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/fetch_ucxx_distributed.sh"
 exec ./ci/test_wheel_distributed_ucxx.sh "$@"

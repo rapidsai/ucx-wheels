@@ -7,5 +7,5 @@
 
 set -euo pipefail
 
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/ucx_bindings.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/fetch_ucx_bindings.sh"
 exec "${UCXX_SRC_DIR}/ci/test_python.sh" "$@"

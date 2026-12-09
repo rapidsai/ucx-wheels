@@ -8,5 +8,7 @@
 
 set -euo pipefail
 
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/ucxx_distributed.sh"
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/fetch_ucxx_distributed.sh"
+# It takes distributed-ucxx from the conda_python artifact of ucxx, like in
+# rapidsai/ucxx: build_python.sh builds both into that artifact.
 exec ./ci/test_python_distributed.sh "$@"

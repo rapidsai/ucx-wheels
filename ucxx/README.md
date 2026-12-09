@@ -56,15 +56,19 @@ The RAPIDS shared workflows run the scripts in `ci/` from the root of this repos
 - **`libucxx`/`ucxx`**: `build_cpp.sh`, `build_python.sh`, `build_wheel_libucxx.sh`,
   `build_wheel_ucxx.sh`, `test_cpp.sh`, `test_python.sh` and `test_wheel_ucxx.sh` fetch
   the UCX tree and run the script of the same name from its `bindings/ucxx/ci`, through
-  `ucx_bindings.sh`.
+  `fetch_ucx_bindings.sh`.
 - **`distributed-ucxx`**: `build_wheel_distributed_ucxx.sh`, `test_python_distributed.sh`
   and `test_wheel_distributed_ucxx.sh` fetch the rapidsai/ucxx release branch and run
-  the script of the same name from its `ci`, through `ucxx_distributed.sh`. The conda
-  package is built by `build_python.sh`, after the UCXX tree ones and into the same
+  the script of the same name from its `ci`, through `fetch_ucxx_distributed.sh`. The
+  conda package is built by `build_python.sh`, after the UCXX tree ones and into the same
   output directory, from `conda/recipes/distributed-ucxx`
-  (`build_python_distributed.sh`). That recipe mirrors the `distributed-ucxx` output of
-  `conda/recipes/ucxx` of the release branch, which can't be used: it is part of the
-  recipe of `ucxx`, and pins `ucxx` to its own build. Keep the two in sync.
+  (`build_python_distributed.sh`). The packages of `ucxx` and `distributed-ucxx` thus
+  share one artifact, under the name `build_python.sh` of the UCXX tree gives it
+  (`conda_python` `ucxx`), like in rapidsai/ucxx, where one recipe builds both: the
+  `test_python_distributed.sh` of the release branch finds `distributed-ucxx` there,
+  unchanged. The recipe mirrors the `distributed-ucxx` output of `conda/recipes/ucxx` of
+  the release branch, which can't be used: it is part of the recipe of `ucxx`, and pins
+  `ucxx` to its own build. Keep the two in sync.
 
 ## Following the UCXX tree in openucx/ucx
 

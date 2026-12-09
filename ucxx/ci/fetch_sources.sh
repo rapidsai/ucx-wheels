@@ -2,10 +2,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: BSD-3-Clause
 
-# Sourced by ucx_bindings.sh and ucxx_distributed.sh. This repository holds no
-# UCXX code: the UCXX CI clones the UCXX tree in openucx/ucx (bindings/ucxx)
-# for libucxx and ucxx, and the matching release branch of rapidsai/ucxx for
-# distributed-ucxx. See ucxx/README.md.
+# Sourced by fetch_ucx_bindings.sh and fetch_ucxx_distributed.sh. This
+# repository holds no UCXX code: the UCXX CI clones the UCXX tree in openucx/ucx
+# (bindings/ucxx) for libucxx and ucxx, and the matching release branch of
+# rapidsai/ucxx for distributed-ucxx. See ucxx/README.md.
 #
 # Env (all optional):
 #   UCXX_UCX_REPOSITORY   UCX repository (default: openucx/ucx)

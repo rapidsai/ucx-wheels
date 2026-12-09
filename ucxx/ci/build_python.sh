@@ -11,9 +11,12 @@
 set -euo pipefail
 
 _ucxx_ci="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
-# Without the rapids-generate-version of the UCX tree (ucx_bindings.sh):
+# Without the rapids-generate-version of the UCX tree (fetch_ucx_bindings.sh):
 # distributed-ucxx takes its version from the tags of rapidsai/ucxx.
 _ucxx_path="${PATH}"
-source "${_ucxx_ci}/ucx_bindings.sh"
+source "${_ucxx_ci}/fetch_ucx_bindings.sh"
 source "${UCXX_SRC_DIR}/ci/build_python.sh"
+# Into the same output directory, so the same artifact as the ucxx packages
+# (named by the build_python.sh of the UCXX tree), where the
+# test_python_distributed.sh of rapidsai/ucxx looks for it.
 PATH="${_ucxx_path}" "${_ucxx_ci}/build_python_distributed.sh"
