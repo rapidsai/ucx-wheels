@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Runs ci/test_cpp.sh of the UCXX tree in the UCX repository, see
+# ucxx/README.md.
+
+set -euo pipefail
+
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/fetch_ucx_bindings.sh"
+exec "${UCXX_SRC_DIR}/ci/test_cpp.sh" "$@"
