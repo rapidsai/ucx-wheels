@@ -22,3 +22,8 @@ For example, `libucx==1.16.0` contains libraries built from https://github.com/o
 
 When the packaging logic itself changes, post-release versions like `libucx==1.16.0.post1` are released.
 See "Post-releases" in the Python packaging docs ([link](https://packaging.python.org/en/latest/specifications/version-specifiers/#post-releases)) for details.
+
+# UCXX CI
+
+This repository also runs the nightly and pull request CI of [UCXX](https://github.com/rapidsai/ucxx/), which is now maintained in the UCX repository, under `bindings/ucxx`.
+See [ucxx/README.md](ucxx/README.md).
